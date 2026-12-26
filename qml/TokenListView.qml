@@ -15,6 +15,29 @@ Item {
 
     readonly property bool _isLandscape: mainPage && mainPage.isLandscape
 
+    property string searchText
+    readonly property var _searchWords: _normalize(searchText).split(/\s+/).filter(function(w) { return w.length > 0 })
+    readonly property bool _searching: _searchWords.length > 0
+
+    function _normalize(text) {
+        // String.normalize() is missing from Qt 5.6
+        return String(text || "").toLowerCase()
+            .replace(/[\u00e0-\u00e5]/g, "a").replace(/\u00e7/g, "c")
+            .replace(/[\u00e8-\u00eb]/g, "e").replace(/[\u00ec-\u00ef]/g, "i")
+            .replace(/\u00f1/g, "n").replace(/[\u00f2-\u00f6]/g, "o")
+            .replace(/[\u00f9-\u00fc]/g, "u")
+    }
+
+    function _matches(label, issuer, words) {
+        var s = _normalize(label) + " " + _normalize(issuer)
+        for (var i = 0; i < words.length; i++) {
+            if (s.indexOf(words[i]) < 0) {
+                return false
+            }
+        }
+        return true
+    }
+
     // 400 ms is the pulley menu bounce-back duration
     Behavior on opacity { FadeAnimation { duration: 400 } }
 
@@ -37,6 +60,7 @@ Item {
         id: tokenList
 
         anchors.fill: parent
+        currentIndex: -1 // Keep focus in the search field
 
         model: HarbourOrganizeListModel {
             id: listModel
@@ -240,36 +264,55 @@ Item {
             }
         }
 
-        header: PageHeader {
-            id: header
+        header: Column {
+            width: tokenList.width
 
-            //: Application title
-            //% "Foil Auth"
-            title: qsTrId("foilauth-app_name")
-            leftMargin: 0
+            PageHeader {
+                id: header
 
-            CountdownBar {
-                x: header.extraContent.x + Theme.horizontalPageMargin
-                width: header.extraContent.width - Theme.horizontalPageMargin - header.rightMargin
-                anchors.verticalCenter: '_titleItem' in header ? header._titleItem.verticalCenter : header.extraContent.verticalCenter
-                minimumValue: 0
-                maximumValue: foilModel.period
-                value: foilModel.timeLeft
-                text: formatTimeLeft(foilModel.timeLeft)
-                visible: opacity > 0
-                opacity: foilModel.timerActive ? 1 : 0
+                //: Application title
+                //% "Foil Auth"
+                title: qsTrId("foilauth-app_name")
+                leftMargin: 0
 
-                Behavior on opacity { FadeAnimation { } }
-                Behavior on value {
-                    enabled: foilModel.timerActive && Qt.application.active
-                    NumberAnimation { duration: 500 }
+                CountdownBar {
+                    x: header.extraContent.x + Theme.horizontalPageMargin
+                    width: header.extraContent.width - Theme.horizontalPageMargin - header.rightMargin
+                    anchors.verticalCenter: '_titleItem' in header ? header._titleItem.verticalCenter : header.extraContent.verticalCenter
+                    minimumValue: 0
+                    maximumValue: foilModel.period
+                    value: foilModel.timeLeft
+                    text: formatTimeLeft(foilModel.timeLeft)
+                    visible: opacity > 0
+                    opacity: foilModel.timerActive ? 1 : 0
+
+                    Behavior on opacity { FadeAnimation { } }
+                    Behavior on value {
+                        enabled: foilModel.timerActive && Qt.application.active
+                        NumberAnimation { duration: 500 }
+                    }
+
+                    function formatTimeLeft(t) {
+                        var min = Math.floor(t / 60)
+                        var sec = t % 60
+                        return (sec < 10 ? "%1:0%2" : "%1:%2").arg(min).arg(sec)
+                    }
                 }
+            }
 
-                function formatTimeLeft(t) {
-                    var min = Math.floor(t / 60)
-                    var sec = t % 60
-                    return (sec < 10 ? "%1:0%2" : "%1:%2").arg(min).arg(sec)
-                }
+            SearchField {
+                id: searchField
+
+                width: parent.width
+                visible: foilModel.count > 0
+                //: Search field placeholder
+                //% "Search"
+                placeholderText: qsTrId("foilauth-search-placeholder")
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onTextChanged: thisItem.searchText = text
+
+                EnterKey.iconSource: "image://theme/icon-m-enter-close"
+                EnterKey.onClicked: focus = false
             }
         }
 
@@ -278,7 +321,9 @@ Item {
 
             readonly property int modelIndex: index
             readonly property string tokenId: model.modelId
-            readonly property bool _hidden: !model.groupHeader && model.hidden
+            readonly property bool _hidden: _searching ?
+                (model.groupHeader || !_matches(model.label, model.issuer, _searchWords)) :
+                (!model.groupHeader && model.hidden)
 
             showMenuOnPressAndHold: !model.groupHeader
             enabled: !disabledItems || !disabledItems.length || disabledItems.indexOf(tokenId) < 0
@@ -287,7 +332,7 @@ Item {
             visible: height > 0
 
             Behavior on contentHeight {
-                enabled: !listItem.menuOpen
+                enabled: !listItem.menuOpen && !_searching
                 SmoothedAnimation { duration: 200 }
             }
 
@@ -457,6 +502,13 @@ Item {
             //: Placeholder text
             //% "You do not have any encrypted tokens"
             text: qsTrId("foilauth-password_list-placeholder")
+        }
+
+        ViewPlaceholder {
+            enabled: _searching && tokenList.headerItem && tokenList.contentHeight <= tokenList.headerItem.height + 1
+            //: Placeholder text
+            //% "No matching tokens"
+            text: qsTrId("foilauth-search-no_matches")
         }
     }
 }

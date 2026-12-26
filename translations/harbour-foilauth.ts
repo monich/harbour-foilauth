@@ -307,6 +307,16 @@
         <extracomment>Placeholder text</extracomment>
         <translation>You do not have any encrypted tokens</translation>
     </message>
+    <message id="foilauth-search-no_matches">
+        <source>No matching tokens</source>
+        <extracomment>Placeholder text</extracomment>
+        <translation>No matching tokens</translation>
+    </message>
+    <message id="foilauth-search-placeholder">
+        <source>Search</source>
+        <extracomment>Search field placeholder</extracomment>
+        <translation>Search</translation>
+    </message>
     <message id="foilauth-generate_key_warning-title">
         <source>Warning</source>
         <extracomment>Title for the new key warning</extracomment>
